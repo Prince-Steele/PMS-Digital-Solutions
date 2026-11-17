@@ -189,48 +189,61 @@ function buildText({ name, email, message, selectedItem, selectedType }) {
 }
 
 module.exports = async function handler(req, res) {
+  res.setHeader("Cache-Control", "no-store");
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
     return res.status(405).json({ error: "Method not allowed" });
   }
 
-  const { name, email, message, selectedItem, selectedType } = req.body || {};
-
-  if (!name || !email || !message) {
-    return res.status(400).json({ error: "Name, email, and message are required." });
+  const body = req.body;
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return res.status(400).json({ error: "Please provide valid enquiry details." });
+  }
+  const limits = { name: 150, email: 254, message: 10000, selectedItem: 300, selectedType: 30 };
+  const values = {};
+  for (const [field, limit] of Object.entries(limits)) {
+    const value = body[field] ?? "";
+    if (typeof value !== "string" || value.length > limit ||
+        (field !== "message" && /[\u0000-\u001f\u007f]/.test(value))) {
+      return res.status(400).json({ error: "Please provide valid enquiry details." });
+    }
+    values[field] = value.trim();
+  }
+  const { name, email, message, selectedItem, selectedType } = values;
+  if (!name || !message || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).json({ error: "Name, a valid email, and a message are required." });
   }
 
   if (!process.env.RESEND_API_KEY) {
-    return res.status(500).json({ error: "Missing RESEND_API_KEY environment variable." });
+    return res.status(503).json({ error: "Email is unavailable right now. Please try again later." });
   }
 
   const subjectSuffix = selectedItem
     ? ` - ${selectedType === "project" ? "Project" : "Package"}: ${selectedItem}`
     : "";
 
-  const resendResponse = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      from: process.env.RESEND_FROM_EMAIL || "PMS Digital Solutions <onboarding@resend.dev>",
-      to: [process.env.CONTACT_EMAIL || CONTACT_EMAIL],
-      reply_to: email,
-      subject: `New website inquiry from ${name}${subjectSuffix}`,
-      html: buildHtml({ name, email, message, selectedItem, selectedType }),
-      text: buildText({ name, email, message, selectedItem, selectedType }),
-    }),
-  });
-
-  const resendData = await resendResponse.json();
-
-  if (!resendResponse.ok) {
-    return res.status(500).json({
-      error: resendData?.message || "Unable to send your message right now.",
+  try {
+    const resendResponse = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+        "Content-Type": "application/json",
+      },
+      signal: AbortSignal.timeout(10000),
+      body: JSON.stringify({
+        from: process.env.RESEND_FROM_EMAIL || "PMS Digital Solutions <onboarding@resend.dev>",
+        to: [process.env.CONTACT_EMAIL || CONTACT_EMAIL],
+        reply_to: email,
+        subject: `New website inquiry from ${name}${subjectSuffix}`,
+        html: buildHtml({ name, email, message, selectedItem, selectedType }),
+        text: buildText({ name, email, message, selectedItem, selectedType }),
+      }),
     });
+    if (!resendResponse.ok) throw new Error("Email provider rejected the request");
+    const resendData = await resendResponse.json();
+    if (typeof resendData?.id !== "string" || !resendData.id) throw new Error("Invalid email provider response");
+    return res.status(200).json({ ok: true, id: resendData.id });
+  } catch {
+    return res.status(502).json({ error: "Unable to send your message right now. Please try again later." });
   }
-
-  return res.status(200).json({ ok: true, id: resendData.id });
 };

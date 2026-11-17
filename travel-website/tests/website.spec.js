@@ -24,6 +24,11 @@ for (const width of [1440, 1024, 768, 430, 390]) {
       await page.goto(route);
       await expect(page.locator("h1")).toBeVisible();
       await page.locator("footer").scrollIntoViewIfNeeded();
+      // Loading every offscreen image is an asset check; scrolling to the footer
+      // alone does not request all lazy images on narrow viewports.
+      await page.locator('img[loading="lazy"]').evaluateAll((images) => {
+        images.forEach((image) => { image.loading = "eager"; });
+      });
       await page.waitForFunction(() =>
         [...document.images].every((image) => image.complete),
       );

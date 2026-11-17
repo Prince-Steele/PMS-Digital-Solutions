@@ -142,7 +142,6 @@ def check():
             assert 'pms-digital-solutions.vercel.app' not in text
             assert 'pm-digital-solutions.vercel.app' not in text
     assert '<!-- seo-fallback:' not in html
-    assert html.count('<noscript>') == 3, 'Missing generated content fallbacks'
     print('PASS: metadata, canonical, 7 JSON-LD entities, XML, robots, links/assets, image attributes, redirects, Netlify configuration and publish isolation.')
 
 

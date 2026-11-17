@@ -3,5 +3,6 @@ dist/
 .vercel/
 .env*
 test-results/
+showcase/qa/
 playwright-report/
 deployment.tgz

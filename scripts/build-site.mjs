@@ -1,5 +1,6 @@
 /** Dependency-free Netlify build. Publish only public files, never the repository. */
-import { cp, lstat, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, lstat, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -51,8 +52,38 @@ for (const name of ['style.css', 'script.js', 'about.html', 'contact.html', 'por
   });
 }
 await writeFile(join(output, 'index.html'), built);
-// A header (rather than robots disallow) lets crawlers see and honor preview noindex.
-if (['deploy-preview', 'branch-deploy'].includes(process.env.CONTEXT)) {
-  await writeFile(join(output, '_headers'), '/*\n  X-Robots-Tag: noindex\n');
+// Hash the approved inline scripts and the existing asynchronous stylesheet handler.
+// Normalize HTML line endings exactly as the browser does, including on Windows checkouts.
+const hash = text => `'sha256-${createHash('sha256').update(text.replace(/\r\n?/g, '\n')).digest('base64')}'`;
+const scriptHashes = new Set();
+const styleHandler = "this.onload=null;this.rel='stylesheet'";
+scriptHashes.add(hash(styleHandler));
+async function collectInlineScripts(directory) {
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    const path = join(directory, entry.name);
+    if (entry.isDirectory()) await collectInlineScripts(path);
+    else if (entry.name.endsWith('.html')) {
+      const page = await readFile(path, 'utf8');
+      for (const [, attributes, body] of page.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+        if (!/\bsrc\s*=/i.test(attributes) && body.trim()) scriptHashes.add(hash(body));
+      }
+      for (const [, handler] of page.matchAll(/\bon[a-z]+="([^"]*)"/gi)) {
+        if (handler !== styleHandler) throw new Error(`Review the new inline event handler in ${entry.name} before publishing.`);
+      }
+    }
+  }
 }
+await collectInlineScripts(output);
+const policy = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-hashes' ${[...scriptHashes].join(' ')}`,
+  // The existing critical stylesheet, style attributes and effects require inline styles.
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data:", "font-src 'self'", "connect-src 'self'",
+  "object-src 'none'", "base-uri 'none'", "frame-ancestors 'none'", "form-action 'self' mailto:",
+].join('; ');
+let headers = `/*\n  Content-Security-Policy: ${policy}\n`;
+// A header (rather than robots disallow) lets crawlers see and honor preview noindex.
+if (['deploy-preview', 'branch-deploy'].includes(process.env.CONTEXT)) headers += '  X-Robots-Tag: noindex\n';
+await writeFile(join(output, '_headers'), headers);
 console.log('Built the static PMS site in dist, including SEO files and non-JavaScript content.');

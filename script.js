@@ -314,7 +314,7 @@
     for (const field of $$('[required]',form)) {
       clearError(field);
       const value=field.value.trim();
-      const invalid = !value || (field.type==='email' && !/^\S+@\S+\.\S+$/.test(value)) || (field.id==='details' && value.length<10);
+      const invalid = !value || (field.type==='email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) || (field.id==='details' && value.length<10);
       if (!invalid) continue;
       const error=document.createElement('p');error.id=`${field.id}-err`;error.className='field-error';error.textContent=errorMessages[field.id];error.setAttribute('role','alert');
       field.after(error);field.setAttribute('aria-invalid','true');field.setAttribute('aria-describedby',error.id);first ||= field;

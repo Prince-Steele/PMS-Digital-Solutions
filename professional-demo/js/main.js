@@ -65,7 +65,7 @@ const serviceDetails = {
 
 const requestedService = new URLSearchParams(location.search).get('service');
 if (document.querySelector('#detail-title') && requestedService) {
-  const item = serviceDetails[requestedService];
+  const item = Object.hasOwn(serviceDetails, requestedService) ? serviceDetails[requestedService] : null;
   if (item) {
     document.title = `${item.title} | Sterling Advisory Group`;
     document.querySelector('#detail-crumb').textContent = item.title;
@@ -132,7 +132,7 @@ const articles = {
 };
 
 const requestedArticle = new URLSearchParams(location.search).get('article');
-if (document.querySelector('#article-title') && requestedArticle && articles[requestedArticle]) {
+if (document.querySelector('#article-title') && requestedArticle && Object.hasOwn(articles, requestedArticle)) {
   const item = articles[requestedArticle];
   document.title = `${item.title} | Sterling Advisory Group`;
   document.querySelector('#article-category').textContent = item.category;
@@ -160,7 +160,7 @@ if (document.querySelector('#article-title') && requestedArticle && articles[req
 const form = document.querySelector('#consultation-form');
 if (form) {
   const serviceSelect = form.elements.service;
-  if (requestedService && serviceDetails[requestedService]) serviceSelect.value = requestedService;
+  if (requestedService && Object.hasOwn(serviceDetails, requestedService)) serviceSelect.value = requestedService;
   const fields = ['full-name', 'business', 'email', 'phone', 'service', 'contact-method', 'message'];
   const showError = (field, message) => {
     const input = document.getElementById(field);
