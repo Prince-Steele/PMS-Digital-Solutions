@@ -4,3 +4,5 @@ resend.env
 .vercel/
 node_modules/
 .local/
+dist/
+__pycache__/

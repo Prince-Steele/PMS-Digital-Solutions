@@ -1,11 +1,13 @@
 """Measure cold-cache browser paints locally. Requires Playwright and Chrome.
 
 Usage: python scripts/measure-performance.py
+To measure the publish output: python scripts/measure-performance.py --site-dir dist
 Mobile profile: 390x844 at 1.6 Mbps, 150 ms latency, 4x CPU slowdown.
 The local server uses gzip for text, as a production static host typically does.
 These lab measurements do not predict real-user network/server latency.
 """
 from functools import partial
+import argparse
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from statistics import median
@@ -39,7 +41,13 @@ class CompressedHandler(SimpleHTTPRequestHandler):
 
 
 def main():
-    server = ThreadingHTTPServer(("127.0.0.1", 0), partial(CompressedHandler, directory=str(ROOT)))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--site-dir', type=Path, default=ROOT)
+    options = parser.parse_args()
+    site = options.site_dir.resolve()
+    if not (site / 'index.html').is_file():
+        parser.error('site-dir must contain index.html')
+    server = ThreadingHTTPServer(("127.0.0.1", 0), partial(CompressedHandler, directory=str(site)))
     Thread(target=server.serve_forever, daemon=True).start()
     results = []
     try:
